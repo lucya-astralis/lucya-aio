@@ -323,10 +323,12 @@ class Stack:
             return "LUCYA_CATALOGUE_URL muss mit https:// beginnen."
         import urllib.request
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "lucya-aio"})
-            with urllib.request.urlopen(req, timeout=10) as r:
-                text = r.read(templates.CATALOGUE_MAX + 1).decode("utf-8")
-            templates.store_published(text)
+            def fetch(address: str) -> str:
+                req = urllib.request.Request(address, headers={"User-Agent": "lucya-aio"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.read(templates.CATALOGUE_MAX + 1).decode("utf-8")
+            text = fetch(url)
+            templates.store_published(text, fetch(url + ".sig") if settings.catalogue_key else "")
         except (OSError, ValueError, Invalid) as e:
             log.warning("catalogue: %s", e)
             return str(e)

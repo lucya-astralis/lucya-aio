@@ -102,7 +102,11 @@ Der Katalog kommt aus drei Quellen; spätere gewinnen je Art:
    `https://store.lucya.systems/v1/catalogue.json`, nur `https://`). Der Helfer
    holt ihn beim Start und bei jeder Update-Prüfung und hebt ihn in
    `/data/catalogue.json` auf. Eine kaputte Datei ersetzt die letzte gute
-   nicht. Leer gesetzt: keiner;
+   nicht. Leer gesetzt: keiner. Bei den mitgelieferten Tools ändert er nur
+   Texte und Icon, nicht Port, Datenordner und Modul. Mit `LUCYA_CATALOGUE_KEY`,
+   dem öffentlichen Schlüssel des Stores, gilt er nur mit gültiger
+   Unterschrift (`catalogue.json.sig`) und nie ein älterer als der letzte;
+   dann darf er alles ändern;
 3. `/data/catalogue.d/*.json` auf diesem Rechner, für eigene Tools.
 
 Ein neues Tool steht so im laufenden Betrieb in Lucent im **Store**, ohne
@@ -207,6 +211,7 @@ auch keine gemacht.
 | `LUCYA_BIND` | `0.0.0.0` | wo Lucent zu erreichen ist |
 | `LUCYA_TRUSTED_PROXIES` | – | Reverse-Proxy in einem Container oder auf einem anderen Rechner: seine Adresse oder sein Netz, mit Komma getrennt. Ein Proxy auf diesem Rechner braucht nichts: Bei `127.0.0.1` als Bind-Adresse gilt das `X-Forwarded-*` des Rechners selbst, nicht das anderer Container |
 | `LUCYA_BACKUP_PASSWORD` | – | verschlüsselt die Sicherungen, siehe oben |
+| `LUCYA_CATALOGUE_KEY` | – | öffentlicher Schlüssel des Stores: nur ein signierter Katalog zählt |
 | `LUCYA_CHANNEL` | `stable` | Image-Tag |
 | `LUCYA_REGISTRY` | `ghcr.io/lucya-astralis/` | |
 | `LUCYA_IMAGES` | – | lokal gebaute Images, `lucent=lucent:aio,arca=arca:aio` |

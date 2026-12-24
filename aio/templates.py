@@ -12,6 +12,7 @@ same network: no call between them leaves the machine.
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import ipaddress
 import json
@@ -91,7 +92,8 @@ class Aperture(Tool):
 #      /data/catalogue.json;
 #   3. /data/catalogue.d/*.json on this host, for one's own tools.
 #
-# Later ones win per kind. Whatever the source, a tool's image is still
+# Later ones win per kind; of a tool that is shipped here, an unsigned 2. only
+# changes the words and the mark. Whatever the source, a tool's image is still
 # `<LUCYA_REGISTRY><kind>:<channel>` and its container just as hardened: a
 # catalogue names what to make, never how.
 
@@ -187,10 +189,41 @@ def catalogue_files() -> list[Path]:
     return [SHIPPED, settings.data_dir / "catalogue.json", *local]
 
 
+def published() -> Path:
+    return settings.data_dir / "catalogue.json"
+
+
+def signed_by_the_store(text: str, signature: str) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(settings.catalogue_key, validate=True))
+        key.verify(base64.b64decode(signature.strip(), validate=True), text.encode("utf-8"))
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
+def _from_the_store() -> tuple[str, bool]:
+    """The published catalogue as kept here, and whether its signature was
+    checked. With a key, one without a good signature is none."""
+    text = _read(published())
+    if not settings.catalogue_key:
+        return text, False
+    ok = signed_by_the_store(text, _read(published().with_suffix(".sig")))
+    return (text, True) if ok else ("", False)
+
+
 def load_catalogue() -> dict[str, Tool]:
     found: dict[str, Tool] = {}
     for path in catalogue_files():
-        for t in tools_of(_read(path)):
+        store = path == published()
+        text, signed = _from_the_store() if store else (_read(path), True)
+        for t in tools_of(text):
+            if not signed and t.kind in found:
+                # nobody vouches for this file but the server it came from: of a tool
+                # the helper brings itself it may change what is shown, not what is made
+                t = dataclasses.replace(t, port=found[t.kind].port, data=found[t.kind].data, module=found[t.kind].module)
             found[t.kind] = t
     # Aperture stays the helper's code; a catalogue gives it only its words and mark
     shown = found.pop("aperture", APERTURE)
@@ -207,13 +240,13 @@ class _Catalogue(Mapping):
 
     def _now(self) -> dict[str, Tool]:
         stamp = []
-        for p in catalogue_files():
+        for p in (*catalogue_files(), published().with_suffix(".sig")):
             try:
                 st = p.stat()
                 stamp.append((str(p), st.st_mtime_ns, st.st_size))
             except OSError:
                 stamp.append((str(p), None, None))
-        stamp = tuple(stamp)
+        stamp = (settings.catalogue_key, *stamp)
         if stamp != self._stamp:
             self._tools, self._stamp = load_catalogue(), stamp
         return self._tools
@@ -231,19 +264,33 @@ class _Catalogue(Mapping):
 TOOLS = _Catalogue()
 
 
-def store_published(text: str) -> int:
+def _updated(text: str) -> str:
+    try:
+        return str(json.loads(text).get("updated", ""))
+    except (ValueError, AttributeError):
+        return ""
+
+
+def store_published(text: str, signature: str = "") -> int:
     """The published catalogue, kept for the next start; how many tools it
-    names. A file that names none is not kept (a broken download)."""
+    names. A file that names none is not kept (a broken download), and with
+    LUCYA_CATALOGUE_KEY none that is not signed or older than the one here."""
     if len(text.encode("utf-8")) > CATALOGUE_MAX:
         raise Invalid("Der Katalog ist zu groß.")
     found = tools_of(text)
     if not found:
         raise Invalid("Der Katalog nennt kein brauchbares Tool.")
-    path = settings.data_dir / "catalogue.json"
+    if settings.catalogue_key:
+        if not signed_by_the_store(text, signature):
+            raise Invalid("Der Katalog trägt keine gültige Unterschrift (LUCYA_CATALOGUE_KEY).")
+        if _updated(text) < _updated(_from_the_store()[0]):
+            raise Invalid("Der Katalog ist älter als der, den der Helfer schon hat.")
+    path = published()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    for file, what in ((path.with_suffix(".sig"), signature), (path, text)):
+        tmp = file.with_name(file.name + ".tmp")
+        tmp.write_bytes(what.encode("utf-8"))            # as signed: no line ends of this system
+        tmp.replace(file)
     return len(found)
 
 

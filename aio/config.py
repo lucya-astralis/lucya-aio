@@ -65,6 +65,8 @@ class Settings:
     # the shipped one and /data/catalogue.d
     catalogue_url: str = field(default_factory=lambda: _env(
         "LUCYA_CATALOGUE_URL", "https://store.lucya.systems/v1/catalogue.json"))
+    # the store's public key (base64). Set: only a catalogue signed with it counts
+    catalogue_key: str = field(default_factory=lambda: _env("LUCYA_CATALOGUE_KEY"))
     image_overrides: dict = field(default_factory=lambda: _images(_env("LUCYA_IMAGES")))
     allowed_paths: list = field(default_factory=lambda: _paths(_env("LUCYA_ALLOWED_PATHS")))
     trusted_proxies: list = field(default_factory=lambda: _addresses(_env("LUCYA_TRUSTED_PROXIES")))
