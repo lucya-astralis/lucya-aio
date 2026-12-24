@@ -17,6 +17,7 @@ def tool(fake, kind):
 
 # ---- start-up -------------------------------------------------------------------
 def test_boot_makes_networks_and_lucent(fake, stack):
+    fake.networks.clear()
     stack.boot(TOKEN, "ABCD-EFGH-JKLM")
     assert fake.networks["lucya"]["body"]["Internal"] is False
     assert fake.networks["lucya-aio"]["body"]["Internal"] is True
@@ -86,7 +87,7 @@ def test_only_values_are_taken_from_lucent(fake, api):
 def test_loopback_means_a_proxy_in_front(fake, api):
     api.put("/tools/fila", json={"port": 8085, "bind": "127.0.0.1", "ui_url": "https://fila.example"})
     env = tool(fake, "fila")["body"]["Env"]
-    assert "FORWARDED_ALLOW_IPS=*" in env
+    assert "FORWARDED_ALLOW_IPS=127.0.0.1,172.18.0.1" in env
 
 
 @pytest.mark.parametrize("body, word", [

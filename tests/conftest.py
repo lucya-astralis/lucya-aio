@@ -26,7 +26,8 @@ class FakeDocker:
                        enumerate(("lucent:aio", "arca:aio", "fila:aio", "strata:aio", "aperture:aio"), 1)}
         self.oneoff_code, self.oneoffs = 0, []
         self.containers: dict[str, dict] = {}      # id -> inspect
-        self.networks: dict[str, dict] = {}
+        self.networks: dict[str, dict] = {"lucya": {"body": {}, "members": {}}}      # boot() makes it; most tests start after that
+        self.ipam = [{"Subnet": "172.18.0.0/16", "Gateway": "172.18.0.1"}]
         self.pulled, self.execs, self.calls = [], [], []
         self.volumes_removed, self.restarted = [], []
         self.health = "healthy"
@@ -149,7 +150,9 @@ class FakeDocker:
             self.networks[unquote(mm[1])]["members"][body["Container"]] = body["EndpointConfig"]["Aliases"]
             return httpx.Response(200)
         if mm := re.fullmatch(r"/networks/([^/]+)", path):
-            return httpx.Response(200 if unquote(mm[1]) in self.networks else 404, json={"message": "no such network"})
+            if unquote(mm[1]) not in self.networks:
+                return httpx.Response(404, json={"message": "no such network"})
+            return httpx.Response(200, json={"Name": unquote(mm[1]), "IPAM": {"Config": self.ipam}})
         return httpx.Response(500, json={"message": f"fake has no {m} {path}"})
 
 

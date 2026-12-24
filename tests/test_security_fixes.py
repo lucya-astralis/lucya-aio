@@ -70,3 +70,41 @@ def test_the_released_folder_itself_needs_no_look(fake, api):
     settings.allowed_paths = ["/srv/fotos", "/srv/fotos/nas"]
     api.put("/tools/aperture", json={**APERTURE, "photos": "/srv/fotos/nas"})
     assert checks(fake) == [] and tool(fake, "aperture")["State"]["Running"]
+
+
+# ---- X-Forwarded-* only from the host itself (N12) ------------------------------------
+def believed(fake, kind):
+    return dict(e.split("=", 1) for e in tool(fake, kind)["body"]["Env"])["FORWARDED_ALLOW_IPS"]
+
+
+@pytest.mark.parametrize("ipam, hosts", [
+    ([{"Subnet": "172.18.0.0/16", "Gateway": "172.18.0.1"}], "127.0.0.1,172.18.0.1"),
+    ([{"Subnet": "172.18.0.0/16", "Gateway": "172.18.0.1/16"}, {"Subnet": "fd00:1::/64", "Gateway": "fd00:1::1"}], "127.0.0.1,172.18.0.1,fd00:1::1"),
+    ([{"Subnet": "10.9.0.0/24"}], "127.0.0.1,10.9.0.1"),
+    (None, "127.0.0.1")])
+def test_behind_loopback_only_the_hosts_proxy_is_believed(fake, stack, api, ipam, hosts):
+    fake.ipam, settings.lucent_bind = ipam, "127.0.0.1"
+    stack.boot(TOKEN, "X")
+    for kind, more in (("fila", {}), ("aperture", {"gallery_port": 8000, "photos": "/srv/fotos"})):
+        api.put(f"/tools/{kind}", json={"port": 8100 + len(kind), "bind": "127.0.0.1", "ui_url": "https://x.example", **more})
+        assert believed(fake, kind) == hosts
+    assert believed(fake, "lucent") == hosts
+
+
+def test_open_to_the_network_nobody_is_believed_unless_named(fake, api, monkeypatch):
+    from aio import config
+    api.put("/tools/fila", json={"port": 8085, "ui_url": "http://x.test"})
+    assert believed(fake, "fila") == "127.0.0.1"
+    monkeypatch.setenv("LUCYA_TRUSTED_PROXIES", "172.18.0.9, 10.0.0.0/24")
+    settings.trusted_proxies = config.Settings().trusted_proxies
+    api.put("/tools/fila", json={"port": 8086, "ui_url": "http://x.test"})
+    assert believed(fake, "fila") == "127.0.0.1,172.18.0.9,10.0.0.0/24"
+    monkeypatch.setenv("LUCYA_TRUSTED_PROXIES", "*")
+    with pytest.raises(ValueError):
+        config.Settings()
+
+
+def test_uvicorn_reads_the_list_so(fake):
+    from uvicorn.middleware.proxy_headers import _TrustedHosts
+    t = _TrustedHosts("127.0.0.1,172.18.0.1,10.0.0.0/24")
+    assert "172.18.0.1" in t and "10.0.0.7" in t and "172.18.0.5" not in t

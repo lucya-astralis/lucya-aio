@@ -76,7 +76,7 @@ class Stack:
             if not self.docker.has_image(image):
                 log.info("lade %s", image)
                 self.docker.pull(image)
-            cid = self.docker.create(name, templates.lucent_body(token, setup_code))
+            cid = self.docker.create(name, self._body("lucent", {}))
             self.docker.connect(settings.control_network, cid, ["lucent"])
             self._hold("lucent", cid)
             log.info("Lucent angelegt (%s)", name)
@@ -197,7 +197,7 @@ class Stack:
                     self._check_photos(values["photos"])
             if kind == "aperture":
                 self._aperture_password()
-            cid = self.docker.create(name, templates.tool_body(kind, values))
+            cid = self.docker.create(name, self._body(kind, values))
             self._hold(kind, cid)
             self._step(kind, "start")
             self.docker.start(cid)
@@ -341,7 +341,9 @@ class Stack:
             self._update(k)
 
     def _body(self, kind: str, values: dict) -> dict:
-        return templates.lucent_body(*self._lucent_env) if kind == "lucent" else templates.tool_body(kind, values)
+        gateways = self.docker.gateways(settings.network)
+        return (templates.lucent_body(*self._lucent_env, gateways) if kind == "lucent"
+                else templates.tool_body(kind, values, gateways))
 
     def _swap(self, kind: str, old: dict | None, body: dict) -> str:
         if old is not None:

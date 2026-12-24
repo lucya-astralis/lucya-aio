@@ -320,11 +320,13 @@ def clean_join(body: dict) -> tuple[str, str, bool]:
     return code, role, again
 
 
-def _forwarded(bind: str) -> str:
+def _forwarded(bind: str, gateways: list[str]) -> str:
     # bound to loopback, a proxy on the host is in front, and it arrives from
-    # the network's gateway, not 127.0.0.1: believe X-Forwarded-* from anyone
-    # who can reach a loopback-only port. Otherwise nothing forwards.
-    return "*" if ipaddress.ip_address(bind).is_loopback else "127.0.0.1"
+    # the network's gateway, not 127.0.0.1: believe X-Forwarded-* from there,
+    # not from the other containers on the network. Otherwise nothing
+    # forwards, except what LUCYA_TRUSTED_PROXIES names.
+    host = gateways if ipaddress.ip_address(bind).is_loopback else []
+    return ",".join(dict.fromkeys(["127.0.0.1", *host, *settings.trusted_proxies]))
 
 
 def _hardened(image: str, kind: str, config: dict, env: dict, mounts: list[dict],
@@ -358,22 +360,22 @@ def _hardened(image: str, kind: str, config: dict, env: dict, mounts: list[dict]
     }
 
 
-def tool_body(kind: str, values: dict) -> dict:
+def tool_body(kind: str, values: dict, gateways: list[str]) -> dict:
     if kind == "aperture":
-        return aperture_body(values)
+        return aperture_body(values, gateways)
     t = TOOLS[kind]
-    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"])}
+    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"], gateways)}
     mounts = [{"Type": "volume", "Source": settings.volume(kind), "Target": t.data}]
     return _hardened(settings.image(kind), kind, values, env, mounts, {t.port: values["port"]}, values["bind"])
 
 
-def aperture_body(values: dict) -> dict:
+def aperture_body(values: dict, gateways: list[str]) -> dict:
     """As Aperture's own compose.yaml, with the photos from the one host
     folder that was checked against LUCYA_ALLOWED_PATHS. Read-write: the
     album and gallery settings live as files next to the photos. It starts
     only with a password (stack.py sets one before the first start)."""
     t = TOOLS["aperture"]
-    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"]),
+    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"], gateways),
            "APERTURE_ROLE": "all", "PHOTOS_DIR": "/photos", "THUMBS_DIR": "/thumbnails",
            "PREVIEWS_DIR": "/previews", "DATA_DIR": "/data", "APERTURE_BIND": "0.0.0.0",
            "APERTURE_ENABLED": "1", "APERTURE_ALLOW_OPEN": "0"}
@@ -450,9 +452,9 @@ def aperture_password_body(password: str) -> dict:
     }
 
 
-def lucent_body(token: str, setup_code: str) -> dict:
+def lucent_body(token: str, setup_code: str, gateways: list[str]) -> dict:
     values = {"port": settings.lucent_port, "bind": settings.lucent_bind}
-    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"]),
+    env = {"TZ": settings.tz, "FORWARDED_ALLOW_IPS": _forwarded(values["bind"], gateways),
            "LUCENT_AIO_URL": f"http://lucya-aio:{settings.api_port}", "LUCENT_AIO_TOKEN": token,
            "LUCENT_SETUP_CODE": setup_code}
     mounts = [{"Type": "volume", "Source": settings.volume("lucent"), "Target": "/data"},

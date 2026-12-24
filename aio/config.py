@@ -27,6 +27,17 @@ def _paths(spec: str) -> list[str]:
     return out
 
 
+def _addresses(spec: str) -> list[str]:
+    """LUCYA_TRUSTED_PROXIES=172.18.0.9,10.0.0.0/24: whose X-Forwarded-* the
+    containers believe besides the host's own proxy."""
+    import ipaddress
+    out = []
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        n = ipaddress.ip_network(part, strict=False)
+        out.append(str(n.network_address) if n.num_addresses == 1 else str(n))
+    return out
+
+
 def _images(spec: str) -> dict[str, str]:
     """LUCYA_IMAGES=lucent=lucent:aio,arca=arca:aio: images built on this
     machine instead of the registry's (development)."""
@@ -56,6 +67,7 @@ class Settings:
         "LUCYA_CATALOGUE_URL", "https://store.lucya.systems/v1/catalogue.json"))
     image_overrides: dict = field(default_factory=lambda: _images(_env("LUCYA_IMAGES")))
     allowed_paths: list = field(default_factory=lambda: _paths(_env("LUCYA_ALLOWED_PATHS")))
+    trusted_proxies: list = field(default_factory=lambda: _addresses(_env("LUCYA_TRUSTED_PROXIES")))
     tz: str = field(default_factory=lambda: _env("TZ", "Europe/Berlin"))
     # where backups go: what `docker run -v …:/backups` mounted
     backups: Path = field(default_factory=lambda: Path(_env("LUCYA_BACKUPS", "/backups")))

@@ -6,6 +6,7 @@ and everything the helper can do to the host is in this file."""
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import struct
 from urllib.parse import quote
@@ -121,6 +122,18 @@ class Docker:
                 raise
         self._call("POST", "/networks/create",
                    json={"Name": name, "Driver": "bridge", "Internal": internal, "Labels": labels})
+
+    def gateways(self, name: str) -> list[str]:
+        """The host's addresses on a network: from there comes whatever goes
+        through a published port of the host itself."""
+        ipam = self._call("GET", f"/networks/{quote(name, safe='')}").json().get("IPAM") or {}
+        out = []
+        for c in ipam.get("Config") or []:
+            if c.get("Gateway"):
+                out.append(c["Gateway"].split("/")[0])
+            elif c.get("Subnet"):                    # Docker takes the first address
+                out.append(str(ipaddress.ip_network(c["Subnet"], strict=False).network_address + 1))
+        return out
 
     def connect(self, network: str, cid: str, aliases: list[str]) -> None:
         try:

@@ -182,6 +182,7 @@ auch keine gemacht.
 |---|---|---|
 | `LUCYA_PORT` | `8060` | Lucents Port auf dem Rechner |
 | `LUCYA_BIND` | `0.0.0.0` | wo Lucent zu erreichen ist |
+| `LUCYA_TRUSTED_PROXIES` | – | Reverse-Proxy in einem Container oder auf einem anderen Rechner: seine Adresse oder sein Netz, mit Komma getrennt. Ein Proxy auf diesem Rechner braucht nichts: Bei `127.0.0.1` als Bind-Adresse gilt das `X-Forwarded-*` des Rechners selbst, nicht das anderer Container |
 | `LUCYA_CHANNEL` | `stable` | Image-Tag |
 | `LUCYA_REGISTRY` | `ghcr.io/lucya-astralis/` | |
 | `LUCYA_IMAGES` | – | lokal gebaute Images, `lucent=lucent:aio,arca=arca:aio` |
