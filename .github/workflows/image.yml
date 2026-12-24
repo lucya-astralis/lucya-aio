@@ -1,4 +1,5 @@
-# Builds this repository's image for amd64 and arm64 and pushes it to
+# Runs the tests; only when all pass, builds this repository's image for amd64
+# and arm64 and pushes it to
 # ghcr.io/lucya-astralis/<IMAGE>. Tags, as lucya-aio pulls them:
 #   main        -> :stable
 #   v1.2.3 tag  -> :1.2.3 and :1.2
@@ -16,15 +17,29 @@ env:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"          # as in the Dockerfile
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
