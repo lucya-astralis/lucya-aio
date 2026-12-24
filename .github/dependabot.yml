@@ -1,0 +1,11 @@
+# The actions and the base image are pinned to a commit and a digest; this
+# proposes the newer ones as pull requests, once a week. Nothing merges itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
