@@ -270,13 +270,41 @@ def test_a_failed_snapshot_is_named_and_leaves_no_file(fake, stack, api, tmp_pat
     assert not list((tmp_path / "backups" / run["name"]).glob("*.gz"))
 
 
+def _old_run(root, name, ok=True):
+    (root / name).mkdir()
+    if ok is not None:                      # None: broken off before backup.json was written
+        (root / name / "backup.json").write_text(json.dumps({"ok": ok}))
+
+
 def test_old_backups_go(fake, stack, api, tmp_path):
     api.put("/tools/fila", json={"port": 8085, "ui_url": "http://x.test"})
     stack.backups.set_schedule(False, "03:30", 2)
     for i in range(4):
-        (tmp_path / "backups" / f"2026-01-0{i + 1}_030000").mkdir()
+        _old_run(tmp_path / "backups", f"2026-01-0{i + 1}_030000")
     api.post("/backup")
-    assert len([p for p in (tmp_path / "backups").iterdir() if p.is_dir()]) == 2
+    left = sorted(p.name for p in (tmp_path / "backups").iterdir() if p.is_dir())
+    assert len(left) == 2 and left[0] == "2026-01-04_030000"
+
+
+def test_what_is_no_backup_is_never_cleared_away(stack, tmp_path):
+    root = tmp_path / "backups"
+    stack.backups.set_schedule(False, "03:30", 1)
+    others = ["2019-familienfotos", "zz", "2026-01-01", "2026-01-01_030000 Kopie"]
+    for name in others:
+        (root / name).mkdir()
+    for i in range(3):
+        _old_run(root, f"2026-01-0{i + 1}_030000")
+    stack.backups.prune()
+    assert sorted(p.name for p in root.iterdir()) == sorted([*others, "2026-01-03_030000"])
+
+
+def test_failed_backups_never_push_out_a_good_one(stack, tmp_path):
+    root = tmp_path / "backups"
+    stack.backups.set_schedule(False, "03:30", 2)
+    for day, ok in ((1, True), (2, True), (3, True), (4, False), (5, None), (6, False), (7, False)):
+        _old_run(root, f"2026-01-0{day}_030000", ok)
+    stack.backups.prune()
+    assert sorted(p.name[8:10] for p in root.iterdir()) == ["02", "03", "06", "07"]
 
 
 def test_no_backups_without_the_mount(fake, tmp_path, api, stack):

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import threading
 from datetime import datetime
@@ -176,15 +177,27 @@ class Backups:
             self._lock.release()
 
     def prune(self) -> None:
+        """Keep the newest runs, and touch nothing else: the folder may be one
+        the host uses for other things too. Runs that failed are counted on
+        their own, so that they never push out a good one."""
         keep = max(1, int(self.schedule().get("keep", 14)))
-        runs = sorted((p for p in self.root.iterdir() if p.is_dir()), reverse=True)
-        for old in runs[keep:]:
+        good, failed = [], []
+        for p in sorted(self.root.iterdir(), reverse=True):
+            if re.fullmatch(RUN_NAME, p.name) and p.is_dir() and not p.is_symlink():
+                (good if self._ok(p) else failed).append(p)
+        for old in good[keep:] + failed[keep:]:
             shutil.rmtree(old, ignore_errors=True)
+
+    @staticmethod
+    def _ok(run: Path) -> bool:
+        try:
+            return json.loads((run / "backup.json").read_text()).get("ok") is True
+        except (OSError, ValueError, AttributeError):
+            return False            # broken off before it was written
 
     # ---- restoring ----------------------------------------------------------------------
     def archive(self, run: str, kind: str) -> Path | None:
         """The archive of `kind` in the run `run`, if there is one."""
-        import re
         if not re.fullmatch(RUN_NAME, run or ""):
             return None
         path = self.root / run / f"{kind}.tar.gz"
