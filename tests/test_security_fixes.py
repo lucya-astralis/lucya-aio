@@ -203,3 +203,9 @@ def test_a_backup_says_whether_it_holds_everything(fake, stack, api, tmp_path):
     api.post("/tools/arca/update")
     metas = [json.loads(p.read_text()) for p in sorted((tmp_path / "backups").glob("*/backup.json"))]
     assert sorted((m["why"], m["full"]) for m in metas) == [("von Hand", True), ("vor dem Update von arca", False)]
+
+
+@pytest.mark.parametrize("bind, afar", [("0.0.0.0", True), ("192.168.1.5", True), ("::", True), ("127.0.0.1", False), ("::1", False)])
+def test_the_helper_knows_when_lucent_is_open_to_the_network(bind, afar):
+    from aio.config import Settings
+    assert Settings(lucent_bind=bind).reachable_from_afar() is afar

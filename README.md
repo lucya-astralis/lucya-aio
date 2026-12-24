@@ -42,6 +42,12 @@ Beim Start legt er an, was fehlt:
 - den Container `lucya-lucent` mit den Volumes `lucya-lucent-data` und
   `lucya-lucent-site`, Port 8060 auf allen Schnittstellen.
 
+Lucent und die Tools sprechen selbst kein TLS. Über `http://` gehen Passwörter
+und Sitzungen lesbar durchs Netz: in Ordnung im eigenen, vertrauten LAN, nicht
+darüber hinaus. Mit `LUCYA_BIND=127.0.0.1` ist Lucent nur auf dem Rechner selbst
+zu erreichen; davor gehört ein Reverse-Proxy mit TLS. Der Helfer erinnert beim
+Start daran, solange Lucent aus dem Netz erreichbar ist.
+
 Danach legt er Tools nur auf Lucents Bitte an.
 
 ## Was er darf

@@ -75,6 +75,11 @@ class Settings:
     # this container's own id, to join it to the control network
     self_id: str = field(default_factory=lambda: _env("HOSTNAME"))
 
+    def reachable_from_afar(self) -> bool:
+        """Lucent listens on more than this machine, and without TLS."""
+        import ipaddress
+        return not ipaddress.ip_address(self.lucent_bind).is_loopback
+
     def image(self, kind: str) -> str:
         return self.image_overrides.get(kind) or f"{self.registry}{kind}:{self.channel}"
 

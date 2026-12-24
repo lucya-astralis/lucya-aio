@@ -45,6 +45,10 @@ def main() -> int:
     log.info("")
     log.info("  Lucent läuft auf Port %s dieses Rechners.", settings.lucent_port)
     log.info("  Öffne http://<dieser-rechner>:%s/setup", settings.lucent_port)
+    if settings.reachable_from_afar():
+        log.warning("  Achtung: Lucent ist aus dem Netz erreichbar (%s) und spricht selbst kein TLS. Passwörter gehen",
+                    settings.lucent_bind)
+        log.warning("  dann lesbar über die Leitung. Besser LUCYA_BIND=127.0.0.1 und ein Reverse-Proxy mit TLS davor.")
     log.info("  Sicherungen: %s", settings.backups if stack.backups.available()
              else "keine (für Sicherungen -v lucya-backups:/backups beim docker run)")
     # the code follows once Lucent says whether it still needs one
