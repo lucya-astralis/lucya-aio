@@ -55,7 +55,9 @@ annimmt ([aio/templates.py](aio/templates.py)):
   lesbar, benannte Volumes für die Daten, nie `privileged`, nie das
   Host-Netz;
 - ein Host-Ordner nur für Aperture (die Fotos), und nur einer aus
-  `LUCYA_ALLOWED_PATHS` oder darunter, beim `docker run` gesetzt;
+  `LUCYA_ALLOWED_PATHS` oder darunter, beim `docker run` gesetzt. Ein Verweis
+  (Symlink) unterhalb davon wird abgelehnt: Er könnte überallhin führen. Das
+  prüft ein kurzer Container ohne Netz, der den Ordner nur lesen darf;
 - `exec` nur für den Join- und den Leave-Befehl des Tools;
 - er sieht und berührt nur Container mit dem Label `systems.lucya.aio=<Präfix>`
   (Vorgabe `lucya-`): zwei Helfer auf einem Rechner kommen sich nicht in die Quere.

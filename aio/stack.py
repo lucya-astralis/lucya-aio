@@ -189,7 +189,12 @@ class Stack:
                 if same and old["State"]["Running"]:
                     self._step(kind, "ready")
                     return
+            if kind == "aperture":
+                self._check_photos(values["photos"])    # refused: what runs keeps running
+            if old is not None:
                 self.docker.remove(old["Id"])           # the volume stays
+                if kind == "aperture":                  # again, now that nobody of ours can change it
+                    self._check_photos(values["photos"])
             if kind == "aperture":
                 self._aperture_password()
             cid = self.docker.create(name, templates.tool_body(kind, values))
@@ -212,16 +217,25 @@ class Stack:
         if _secrets.tool_password("aperture"):
             return
         password = _secrets.new_password()
-        cid = self.docker.create(f"{settings.prefix}aperture-password", templates.aperture_password_body(password))
+        self._oneoff("aperture-password", templates.aperture_password_body(password), "Aperture-Passwort")
+        _secrets.keep_tool_password("aperture", password)
+
+    def _check_photos(self, photos: str) -> None:
+        body = templates.photos_check_body(photos)
+        if body is not None:
+            self._oneoff("aperture-photos", body, "Fotoordner")
+
+    def _oneoff(self, name: str, body: dict, what: str) -> None:
+        """Run a container to its end and remove it; its last words when it fails."""
+        cid = self.docker.create(f"{settings.prefix}{name}", body)
         try:
             self.docker.start(cid)
             code = self.docker.wait(cid)
             if code != 0:
                 tail = self.docker.logs(cid).strip().splitlines()
-                raise DockerError(500, "Aperture-Passwort: " + (tail[-1] if tail else f"Code {code}"))
+                raise DockerError(500, f"{what}: " + (tail[-1] if tail else f"Code {code}"))
         finally:
             self.docker.remove(cid)
-        _secrets.keep_tool_password("aperture", password)
 
     def aperture_password(self) -> dict:
         from . import secrets as _secrets

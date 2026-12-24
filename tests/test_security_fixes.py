@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright © 2026 lucya.systems — https://lucya.systems
+"""What the audit found (AUDIT N10, N12, N20), so that it stays fixed."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+from aio import templates
+from aio.config import settings
+
+from conftest import TOKEN
+
+APERTURE = {"port": 8090, "gallery_port": 8000, "ui_url": "http://x.test:8090", "photos": "/srv/fotos/2026/berlin"}
+
+
+def tool(fake, kind):
+    return next(c for c in fake.containers.values() if c["Name"] == f"/lucya-{kind}")
+
+
+# ---- a link in a released folder does not lead out of it (N20) ----------------------
+def look(root, rel):
+    r = subprocess.run([sys.executable, "-X", "utf8", "-c", templates.PHOTOS_CHECK, str(root), rel], capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, r.stderr
+
+
+def test_the_check_takes_folders_and_refuses_links(tmp_path):
+    root, outside = tmp_path / "fotos", tmp_path / "etc"
+    (root / "2026" / "berlin").mkdir(parents=True)
+    (outside / "berlin").mkdir(parents=True)
+    (root / "datei").write_text("x")
+    assert look(root, "2026/berlin") == (0, "")
+    assert look(root, "2027")[0] == 1 and look(root, "datei")[0] == 1
+    try:
+        os.symlink(outside, root / "urlaub", target_is_directory=True)
+    except OSError:
+        pytest.skip("this environment does not allow creating symlinks")
+    for rel in ("urlaub", "urlaub/berlin"):                        # the last part, or one on the way
+        code, said = look(root, rel)
+        assert code == 1 and "Symlink" in said
+
+
+def checks(fake):
+    return [b for b in fake.oneoffs if b["Labels"].get("systems.lucya.aio.oneoff") == "aperture-photos"]
+
+
+def test_the_folder_is_looked_at_before_aperture_is_made(fake, api):
+    api.put("/tools/aperture", json=APERTURE)
+    [body] = checks(fake)
+    hc = body["HostConfig"]
+    assert hc["Mounts"] == [{"Type": "bind", "Source": "/srv/fotos", "Target": "/check", "ReadOnly": True}]
+    assert hc["NetworkMode"] == "none" and hc["CapDrop"] == ["ALL"] and hc["ReadonlyRootfs"]
+    assert body["Cmd"][-2:] == ["/check", "2026/berlin"]
+    assert [c["Name"] for c in fake.containers.values()] == ["/lucya-aperture"]
+    api.put("/tools/aperture", json={**APERTURE, "port": 8091})
+    assert len(checks(fake)) == 3                                  # before and after the old one went
+
+
+def test_a_refused_folder_leaves_what_runs(fake, stack, api):
+    api.put("/tools/aperture", json=APERTURE)
+    before = tool(fake, "aperture")["Id"]
+    fake.oneoff_code = 1
+    api.put("/tools/aperture", json={**APERTURE, "photos": "/srv/fotos/urlaub"})
+    assert stack.jobs["aperture"]["step"] == "error" and "Fotoordner" in stack.jobs["aperture"]["error"]
+    assert tool(fake, "aperture")["Id"] == before and tool(fake, "aperture")["State"]["Running"]
+
+
+def test_the_released_folder_itself_needs_no_look(fake, api):
+    settings.allowed_paths = ["/srv/fotos", "/srv/fotos/nas"]
+    api.put("/tools/aperture", json={**APERTURE, "photos": "/srv/fotos/nas"})
+    assert checks(fake) == [] and tool(fake, "aperture")["State"]["Running"]

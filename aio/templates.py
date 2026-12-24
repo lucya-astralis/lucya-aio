@@ -288,10 +288,15 @@ def clean_photos(value) -> str:
     path = posixpath.normpath(raw) if raw.startswith("/") else ""
     if not path or ".." in raw.split("/"):
         raise Invalid("Der Fotoordner ist ein absoluter Pfad.")
-    for root in settings.allowed_paths:
-        if path == root or path.startswith(root.rstrip("/") + "/"):
-            return path
+    if photos_root(path):
+        return path
     raise Invalid(f"{path} ist nicht freigegeben. Freigegeben: {', '.join(settings.allowed_paths)}.")
+
+
+def photos_root(path: str) -> str | None:
+    """The released folder this one is or lies in; the closest one."""
+    return max((r for r in settings.allowed_paths if path == r or path.startswith(r.rstrip("/") + "/")),
+               key=len, default=None)
 
 
 def clean_url(value) -> str:
@@ -380,6 +385,49 @@ def aperture_body(values: dict) -> dict:
             f"urllib.request.urlopen('http://127.0.0.1:{t.port}/api/health', timeout=3)"]
     return _hardened(settings.image("aperture"), "aperture", values, env, mounts,
                      {t.port: values["port"], t.gallery: values["gallery_port"]}, values["bind"], test)
+
+
+# clean_photos() sees only the name. A link in a released folder (Aperture may
+# write there) could still lead anywhere on the host, and Docker follows it.
+# The helper has no view of the host's folders, so a container looks.
+PHOTOS_CHECK = '''
+import os, stat, sys
+path = sys.argv[1]
+for part in sys.argv[2].split("/"):
+    path += "/" + part
+    shown = path[len(sys.argv[1]) + 1:]
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        sys.exit(f"{shown} gibt es im freigegebenen Ordner nicht.")
+    except OSError as e:
+        sys.exit(f"{shown} laesst sich nicht pruefen ({e.strerror}).")
+    if stat.S_ISLNK(mode):
+        sys.exit(f"{shown} ist ein Verweis (Symlink). Seinen Zielordner in LUCYA_ALLOWED_PATHS freigeben und direkt nennen.")
+    if not stat.S_ISDIR(mode):
+        sys.exit(f"{shown} ist kein Ordner.")
+'''
+
+
+def photos_check_body(photos: str) -> dict | None:
+    """A one-off container that looks whether the way from the released
+    folder to the photos is made of folders only; None when they are the same.
+    It sees the released folder read-only and has no network."""
+    root = photos_root(photos)
+    if root is None:
+        raise Invalid(f"{photos} ist nicht freigegeben.")
+    if photos == root:
+        return None
+    return {
+        "Image": settings.image("aperture"),
+        "Entrypoint": ["python"],
+        "Cmd": ["-c", PHOTOS_CHECK, "/check", posixpath.relpath(photos, root)],
+        "Labels": {f"{LABEL}.oneoff": "aperture-photos"},
+        "HostConfig": {"Mounts": [{"Type": "bind", "Source": root, "Target": "/check", "ReadOnly": True}],
+                       "NetworkMode": "none", "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"],
+                       "ReadonlyRootfs": True, "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=16m"},
+                       "Privileged": False},
+    }
 
 
 def aperture_password_body(password: str) -> dict:

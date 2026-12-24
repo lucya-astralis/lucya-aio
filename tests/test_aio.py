@@ -486,10 +486,14 @@ def test_the_gallery_port_counts_against_other_tools(fake, api):
     assert api.put("/tools/aperture", json={**APERTURE, "gallery_port": 8090}).status_code == 422
 
 
+def passwords(fake):
+    return [b for b in fake.oneoffs if b["Labels"].get("systems.lucya.aio.oneoff") == "aperture-password"]
+
+
 def test_a_password_is_set_once_before_the_first_start(fake, api, tmp_path):
     api.put("/tools/aperture", json=APERTURE)
-    assert len(fake.oneoffs) == 1
-    one = fake.oneoffs[0]
+    assert len(passwords(fake)) == 1
+    one = passwords(fake)[0]
     assert one["HostConfig"]["NetworkMode"] == "none" and one["HostConfig"]["Mounts"][0]["Target"] == "/data"
     assert "set_password" in one["Cmd"][2]
     assert [c["Name"] for c in fake.containers.values()] == ["/lucya-aperture"]      # the one-off is gone
@@ -497,12 +501,12 @@ def test_a_password_is_set_once_before_the_first_start(fake, api, tmp_path):
     assert f"APERTURE_PASSWORD={pw}" in one["Env"] and len(pw) >= 20
     assert (tmp_path / "passwords.json").stat().st_mode & 0o777 == 0o600
     api.put("/tools/aperture", json={**APERTURE, "port": 18090, "ui_url": "http://x.test:18090"})
-    assert len(fake.oneoffs) == 1                                       # not again
+    assert len(passwords(fake)) == 1                                    # not again
 
 
 def test_a_failed_password_keeps_aperture_from_starting(fake, api):
     fake.oneoff_code = 1
-    api.put("/tools/aperture", json=APERTURE)
+    api.put("/tools/aperture", json={**APERTURE, "photos": "/srv/fotos"})      # no look at the folder first
     job = next(t for t in api.get("/state").json()["tools"] if t["kind"] == "aperture")["job"]
     assert job["step"] == "error" and "8 characters" in job["error"]
     assert not [c for c in fake.containers.values() if c["Name"] == "/lucya-aperture"]
