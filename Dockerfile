@@ -1,12 +1,12 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     LUCYA_DATA=/data
 
 WORKDIR /srv
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt && mkdir /data
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock && mkdir /data
 COPY aio/ ./aio/
 
 # Root, on purpose and without pretence: whoever holds the Docker socket is
