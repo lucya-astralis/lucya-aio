@@ -12,6 +12,10 @@ names, everything else as it is, none of their -wal, -shm or -journal.
 
 /backups is whatever was mounted there with `docker run` (a named volume
 or a host folder). Without it there are no backups, and the state says so.
+
+With LUCYA_BACKUP_PASSWORD the archives are encrypted on their way to the
+disk (seal.py) and end in .tar.gz.enc. To restore one, the helper opens it
+into the tool's own volume, never into /backups.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+from . import seal
 from .config import settings
 
 log = logging.getLogger("aio")
@@ -62,7 +67,7 @@ with tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz") as tar:
         for f in files:
             full = os.path.join(root, f)
             rel = os.path.relpath(full, src)
-            if rel in copies or rel in beside:
+            if rel in copies or rel in beside or rel == ".lucya-restore.tar.gz":
                 continue
             tar.add(full, arcname=rel)
     for rel, dst in copies.items():
@@ -74,18 +79,28 @@ print(" ".join(sorted(copies)) or "-", file=sys.stderr)
 # runs in a one-off container with the tool's image, as its user, with its
 # data volume at /data and the backups read-only at /backups:
 #   python -c RESTORE /backups/<run>/<kind>.tar.gz /data
+# An encrypted archive was opened by the helper to /data/.lucya-restore.tar.gz;
+# that one goes again, whatever happens.
+OPENED = ".lucya-restore.tar.gz"
 RESTORE = r"""
 import os, shutil, sys, tarfile
 archive, dst = sys.argv[1], sys.argv[2]
-with tarfile.open(archive) as tar:
-    members = tar.getmembers()
-    for m in members:                      # refuse anything that would leave /data
-        if m.name.startswith("/") or ".." in m.name.split("/") or not (m.isfile() or m.isdir()):
-            sys.exit(f"refused: {m.name}")
-    for name in os.listdir(dst):           # what is there now goes, so nothing old stays beside it
-        path = os.path.join(dst, name)
-        shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
-    tar.extractall(dst, members=members, filter="data")
+own = os.path.dirname(archive) == dst
+try:
+    with tarfile.open(archive) as tar:
+        members = tar.getmembers()
+        for m in members:                      # refuse anything that would leave /data
+            if m.name.startswith("/") or ".." in m.name.split("/") or not (m.isfile() or m.isdir()):
+                sys.exit(f"refused: {m.name}")
+        for name in os.listdir(dst):           # what is there now goes, so nothing old stays beside it
+            path = os.path.join(dst, name)
+            if path == archive:
+                continue
+            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+        tar.extractall(dst, members=members, filter="data")
+finally:
+    if own:
+        os.remove(archive)
 print(len(members), file=sys.stderr)
 """
 
@@ -132,10 +147,11 @@ class Backups:
                 meta = json.loads((d / "backup.json").read_text())
             except (OSError, ValueError):
                 pass
-            files = [f for f in d.iterdir() if f.suffix == ".gz"]
+            files = [f for f in d.iterdir() if f.name.endswith((".tar.gz", ".tar.gz.enc"))]
             out.append({"name": d.name, "at": meta.get("at", d.name), "ok": meta.get("ok", False),
                         "kinds": sorted(meta.get("done", [])), "failed": meta.get("failed", {}),
-                        "size": sum(f.stat().st_size for f in files), "why": meta.get("why", "")})
+                        "size": sum(f.stat().st_size for f in files), "why": meta.get("why", ""),
+                        "encrypted": any(f.suffix == ".enc" for f in files)})
         return out
 
     # ---- making one ------------------------------------------------------------------
@@ -147,6 +163,7 @@ class Backups:
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("Es läuft schon eine Sicherung.")
         try:
+            password = settings.backup_password
             base = stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
             n = 1
             while (self.root / stamp).exists():         # two runs in one second
@@ -158,9 +175,12 @@ class Backups:
                     "full": full, "done": [], "failed": {}}
             for kind, cid in containers.items():
                 self.running = kind
-                target = folder / f"{kind}.tar.gz"
+                target, wrap = folder / f"{kind}.tar.gz", None
+                if password:
+                    target = folder / f"{kind}.tar.gz.enc"
+                    wrap = lambda f, kind=kind: seal.Sealer(f, password, kind)     # noqa: E731
                 try:
-                    code, err = self.docker.exec_to_file(cid, snapshot_argv(), target)
+                    code, err = self.docker.exec_to_file(cid, snapshot_argv(), target, wrap)
                     if code != 0:
                         raise RuntimeError(err.strip().splitlines()[-1] if err.strip() else f"Code {code}")
                     meta["done"].append(kind)
@@ -209,8 +229,10 @@ class Backups:
         """The archive of `kind` in the run `run`, if there is one."""
         if not re.fullmatch(RUN_NAME, run or ""):
             return None
-        path = self.root / run / f"{kind}.tar.gz"
-        return path if path.is_file() else None
+        for path in (self.root / run / f"{kind}.tar.gz", self.root / run / f"{kind}.tar.gz.enc"):
+            if path.is_file():
+                return path
+        return None
 
     # ---- the daily run ------------------------------------------------------------------
     def due(self, now: datetime) -> bool:

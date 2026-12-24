@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import secrets, templates
+from . import seal, secrets, templates
 from .config import settings
 from .docker import Docker, DockerError
 from .templates import LABEL, TOOLS, Invalid
@@ -187,7 +187,7 @@ class Stack:
         b = self.backups
         if b is None or not b.available():
             return {"available": False}
-        return {"available": True, "running": b.running, "schedule": b.schedule(), "last_error": b.last_error,
+        return {"available": True, "encrypted": bool(settings.backup_password), "running": b.running, "schedule": b.schedule(), "last_error": b.last_error,
                 "runs": b.list()[:10]}
 
     # ---- making a tool ----------------------------------------------------------
@@ -518,6 +518,11 @@ class Stack:
         for k in order:
             if b.archive(run, k) is None:
                 raise Invalid(f"In dieser Sicherung gibt es nichts von `{k}`.")
+            if (a := b.archive(run, k)).suffix == ".enc":
+                try:
+                    seal.check(a, settings.backup_password, k, whole=False)
+                except seal.SealError as e:
+                    raise Invalid(str(e))
             if self.docker.inspect(settings.container(k)) is None:
                 raise Invalid(f"`{k}` ist nicht angelegt; erst hinzufügen, dann wiederherstellen.")
         self._backups_mount()
@@ -548,18 +553,28 @@ class Stack:
             self._restore_one(run, k, r["name"])
 
     def _restore_one(self, run: str, kind: str, before: str | None = None) -> None:
-        from .backup import RESTORE
+        from .backup import OPENED, RESTORE
         name = settings.container(kind)
         try:
             c = self.docker.inspect(name)
             self._step(kind, "restore")
+            archive = self.backups.archive(run, kind)
+            if archive is None:
+                raise DockerError(404, "Das Archiv ist nicht mehr da.")
+            sealed = archive.suffix == ".enc"
+            if sealed:                                   # all of it, while the tool still runs
+                seal.check(archive, settings.backup_password, kind)
             self.docker.stop(c["Id"])
             image = settings.own_image(kind, "current")
             if self.docker.image_info(image) is None:
                 image = c["Image"]
-            body = templates.restore_body(kind, image, self._backups_mount(), run, RESTORE)
+            body = templates.restore_body(kind, image, self._backups_mount(),
+                                          f"/data/{OPENED}" if sealed else f"/backups/{run}/{archive.name}", RESTORE)
             oid = self.docker.create(f"{settings.prefix}{kind}-restore", body)
             try:
+                if sealed:
+                    self.docker.put_file(oid, "/data", OPENED, seal.plain_size(archive),
+                                         seal.opened(archive, settings.backup_password, kind))
                 self.docker.start(oid)
                 code = self.docker.wait(oid)
                 if code != 0:

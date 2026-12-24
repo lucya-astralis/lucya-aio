@@ -71,6 +71,9 @@ class Settings:
     tz: str = field(default_factory=lambda: _env("TZ", "Europe/Berlin"))
     # where backups go: what `docker run -v …:/backups` mounted
     backups: Path = field(default_factory=lambda: Path(_env("LUCYA_BACKUPS", "/backups")))
+    # set: archives are encrypted with it (seal.py). Not kept anywhere else:
+    # without it nobody opens them again
+    backup_password: str = field(default_factory=lambda: _env("LUCYA_BACKUP_PASSWORD"), repr=False)
     api_port: int = field(default_factory=lambda: int(_env("LUCYA_API_PORT", "8061")))
     # this container's own id, to join it to the control network
     self_id: str = field(default_factory=lambda: _env("HOSTNAME"))

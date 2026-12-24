@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import struct
+import tarfile
 from urllib.parse import quote
 
 import httpx
@@ -154,21 +155,36 @@ class Docker:
         return (code if code is not None else -1), demux(raw)
 
 
-    def exec_to_file(self, cid: str, argv: list[str], path) -> tuple[int, str]:
+    def put_file(self, cid: str, folder: str, name: str, size: int, data) -> None:
+        """Put one file into a container that need not run (docker cp)."""
+        info = tarfile.TarInfo(name)
+        info.size, info.mode = size, 0o644
+
+        def stream():
+            yield info.tobuf()
+            yield from data
+            yield b"\0" * (-size % 512 + 1024)
+        self._call("PUT", f"/containers/{cid}/archive", params={"path": folder}, content=stream(),
+                   headers={"Content-Type": "application/x-tar"})
+
+    def exec_to_file(self, cid: str, argv: list[str], path, wrap=None) -> tuple[int, str]:
         """Run argv; what it writes to stdout goes into the file at path, as
         it comes (a backup can be larger than memory should hold). Returns
         the exit code and what came on stderr."""
         eid = self._call("POST", f"/containers/{cid}/exec",
                          json={"Cmd": argv, "AttachStdout": True, "AttachStderr": True}).json()["Id"]
         err = bytearray()
-        with open(path, "wb") as out, self.http.stream(
+        with open(path, "wb") as file, self.http.stream(
                 "POST", f"/exec/{eid}/start", json={"Detach": False, "Tty": False}) as r:
             if r.status_code != 200:
                 raise DockerError(r.status_code, r.read().decode("utf-8", "replace"))
+            out = wrap(file) if wrap else file          # a Sealer: only sealed bytes reach the disk
             frames = _Frames()
             for chunk in r.iter_bytes():
                 for stream, data in frames.feed(chunk):
                     (out.write(data) if stream == 1 else err.extend(data))
+            if wrap:
+                out.finish()
         code = self._call("GET", f"/exec/{eid}/json").json().get("ExitCode")
         return (code if code is not None else -1), err.decode("utf-8", "replace")
 

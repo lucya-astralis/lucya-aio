@@ -463,16 +463,16 @@ def lucent_body(token: str, setup_code: str, gateways: list[str]) -> dict:
                      values["bind"])
 
 
-def restore_body(kind: str, image: str, backups_mount: dict, run: str, script: str) -> dict:
+def restore_body(kind: str, image: str, backups_mount: dict, archive: str, script: str) -> dict:
     """A one-off container to put an archive back: the tool's own image and
     user (only it owns its files), its data volume, the backups read-only,
-    no network."""
+    no network. archive: its path in there."""
     mount = {"Type": backups_mount["Type"], "Target": "/backups", "ReadOnly": True,
              "Source": backups_mount.get("Name") or backups_mount["Source"]}
     return {
         "Image": image,
         "Entrypoint": ["python"],
-        "Cmd": ["-c", script, f"/backups/{run}/{kind}.tar.gz", "/data"],
+        "Cmd": ["-c", script, archive, "/data"],
         "Labels": {f"{LABEL}.oneoff": f"restore-{kind}"},
         "HostConfig": {"Mounts": [{"Type": "volume", "Source": settings.volume(kind), "Target": "/data"}, mount],
                        "NetworkMode": "none", "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"],

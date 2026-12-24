@@ -29,7 +29,7 @@ class FakeDocker:
         self.networks: dict[str, dict] = {"lucya": {"body": {}, "members": {}}}      # boot() makes it; most tests start after that
         self.ipam = [{"Subnet": "172.18.0.0/16", "Gateway": "172.18.0.1"}]
         self.pulled, self.execs, self.calls = [], [], []
-        self.volumes_removed, self.restarted = [], []
+        self.volumes_removed, self.restarted, self.put = [], [], []
         self.health = "healthy"
         self.exec_result = (0, b"paired\n")
         self.start_error = None
@@ -59,6 +59,10 @@ class FakeDocker:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         m, path = request.method, request.url.path
         self.calls.append((m, path))
+        if mm := re.fullmatch(r"/containers/([^/]+)/archive", path):         # docker cp: a tar, not JSON
+            c = self.find(mm[1])
+            self.put.append((c["Name"], c["State"]["Running"], request.url.params["path"], request.read()))
+            return httpx.Response(200)
         body = json.loads(request.content) if request.content else None
         q = request.url.params
         if path == "/_ping":

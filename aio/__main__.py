@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import secrets
+from . import seal, secrets
 from .backup import Backups
 from .api import create_app
 from .config import settings
@@ -28,6 +28,9 @@ def main() -> int:
         time.tzset()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     log = logging.getLogger("aio")
+    if settings.backup_password and len(settings.backup_password) < seal.PASSWORD_MIN:
+        print(f"LUCYA_BACKUP_PASSWORD ist zu kurz: mindestens {seal.PASSWORD_MIN} Zeichen.", file=sys.stderr)
+        return 1
     docker = Docker(settings.socket)
     try:
         docker.ping()
@@ -51,6 +54,8 @@ def main() -> int:
         log.warning("  dann lesbar über die Leitung. Besser LUCYA_BIND=127.0.0.1 und ein Reverse-Proxy mit TLS davor.")
     log.info("  Sicherungen: %s", settings.backups if stack.backups.available()
              else "keine (für Sicherungen -v lucya-backups:/backups beim docker run)")
+    if stack.backups.available() and not settings.backup_password:
+        log.info("  Sie sind nicht verschlüsselt und enthalten die Schlüssel aller Tools (LUCYA_BACKUP_PASSWORD).")
     # the code follows once Lucent says whether it still needs one
     threading.Thread(target=stack.greet, args=(values,), daemon=True, name="greet").start()
 

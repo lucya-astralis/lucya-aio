@@ -182,6 +182,20 @@ Benutzer des Tools, die Ablage nur lesbar; was seitdem dazukam, ist danach
 weg) und startet es wieder. Lucent kommt zuletzt. Danach koppelt Lucent die
 Tools neu, denn ihre Kopplung ist jetzt die aus dem Archiv.
 
+Ein Archiv enthält alles, auch die Schlüssel von Lucent und den Tools: Wer es
+lesen kann, kann sich als Lucent ausgeben. Die Ablage gehört deshalb auf einen
+Ordner, den nur root liest, oder die Archive werden verschlüsselt: Mit
+`LUCYA_BACKUP_PASSWORD` (mindestens 12 Zeichen) schreibt der Helfer
+`<tool>.tar.gz.enc` (AES-256-GCM, Schlüssel per scrypt aus dem Passwort), und
+nichts Unverschlüsseltes erreicht die Ablage. Das Passwort steht nur in der
+Umgebung des Helfers. **Bewahre es auch woanders auf: Ohne es öffnet niemand mehr
+diese Archive.** Mit einem anderen Passwort lassen sich ältere erst wieder
+zurückspielen, wenn das alte gesetzt ist. Ältere, unverschlüsselte Sicherungen
+bleiben, wie sie sind, und lassen sich weiter zurückspielen.
+
+Vor einem Update wird nur das eine Tool gesichert. Solche Läufe zählen beim
+Aufräumen für sich und verdrängen keine Sicherung von allem.
+
 Ohne `/backups` gibt es keine Sicherungen, und vor einem Update wird dann
 auch keine gemacht.
 
@@ -192,6 +206,7 @@ auch keine gemacht.
 | `LUCYA_PORT` | `8060` | Lucents Port auf dem Rechner |
 | `LUCYA_BIND` | `0.0.0.0` | wo Lucent zu erreichen ist |
 | `LUCYA_TRUSTED_PROXIES` | – | Reverse-Proxy in einem Container oder auf einem anderen Rechner: seine Adresse oder sein Netz, mit Komma getrennt. Ein Proxy auf diesem Rechner braucht nichts: Bei `127.0.0.1` als Bind-Adresse gilt das `X-Forwarded-*` des Rechners selbst, nicht das anderer Container |
+| `LUCYA_BACKUP_PASSWORD` | – | verschlüsselt die Sicherungen, siehe oben |
 | `LUCYA_CHANNEL` | `stable` | Image-Tag |
 | `LUCYA_REGISTRY` | `ghcr.io/lucya-astralis/` | |
 | `LUCYA_IMAGES` | – | lokal gebaute Images, `lucent=lucent:aio,arca=arca:aio` |
