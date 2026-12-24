@@ -16,7 +16,9 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from . import templates
+import httpx
+
+from . import secrets, templates
 from .config import settings
 from .docker import Docker, DockerError
 from .templates import LABEL, TOOLS, Invalid
@@ -25,6 +27,7 @@ log = logging.getLogger("aio")
 
 STEPS = ("pull", "create", "start", "ready")      # a job's way; "error" ends it early
 UPDATE_STEPS = ("backup", "pull", "update", "ready")
+LUCENT_CONTROL = "http://lucent:8060"               # its alias on the control network
 BUSY = ("queued", "pull", "create", "start", "backup", "update", "restore")
 READY_TIMEOUT = 120.0
 
@@ -42,6 +45,16 @@ def _local(ts: str) -> str:
         return datetime.fromisoformat(head).replace(tzinfo=timezone.utc).astimezone().isoformat(timespec="seconds")
     except ValueError:
         return ts
+
+
+def _setup_page() -> bool | None:
+    """Lucent shows the page for the code only until its first account is
+    made; after that /setup leads elsewhere."""
+    try:
+        r = httpx.get(f"{LUCENT_CONTROL}/setup", timeout=3, follow_redirects=False, trust_env=False)
+    except httpx.HTTPError:
+        return None
+    return True if r.status_code == 200 else False if r.is_redirect else None
 
 
 class Stack:
@@ -85,6 +98,37 @@ class Stack:
         if c is None or not c["State"]["Running"]:
             self.docker.start(cid)
         self._adopt()
+
+    def setup_code(self, probe=None, tries: int = 60) -> tuple[bool | None, str]:
+        """Does Lucent still wait for its first account (None: it does not
+        answer), and the code it was made with: that one counts, whatever the
+        helper has by now."""
+        probe = probe or _setup_page
+        waiting = None
+        for n in range(tries):
+            if n:
+                self._sleep(1)
+            waiting = probe()
+            if waiting is not None:
+                break
+        c = self.docker.inspect(settings.container("lucent")) or {}
+        env = dict(e.split("=", 1) for e in (c.get("Config") or {}).get("Env") or [] if "=" in e)
+        return waiting, env.get("LUCENT_SETUP_CODE") or self._lucent_env[1]
+
+    def greet(self, values: dict, **how) -> dict:
+        """Say the setup code, but only while someone needs it: logs are kept,
+        and read by more people than set Lucent up."""
+        waiting, code = self.setup_code(**how)
+        if waiting is None and values.get("setup_over"):
+            return values
+        if waiting is None or waiting:
+            log.info("  Einrichtungscode: %s", code)
+        else:
+            log.info("  Lucent ist eingerichtet, der Einrichtungscode gilt nicht mehr.")
+        if waiting is not None:
+            values = secrets.setup_is(settings.data_dir, values, over=not waiting)
+            self._lucent_env = (values["token"], values["setup_code"])
+        return values
 
     def _adopt(self) -> None:
         """Containers made before the helper named images: name theirs now,

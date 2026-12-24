@@ -97,7 +97,7 @@ class FakeDocker:
             if iid is None:
                 return httpx.Response(404, json={"message": f"No such image: {image}"})
             self.containers[cid] = {"Id": cid, "Name": "/" + q["name"], "body": body, "Image": iid,
-                                    "Config": {"Image": body["Image"], "Labels": body["Labels"]},
+                                    "Config": {"Image": body["Image"], "Labels": body["Labels"], "Env": body.get("Env", [])},
                                     "State": {"Running": False, "ExitCode": 0}}
             return httpx.Response(201, json={"Id": cid})
         if mm := re.fullmatch(r"/volumes/(.+)", path):

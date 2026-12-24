@@ -13,6 +13,9 @@ docker compose up -d
 docker compose logs        # Adresse und Einrichtungscode
 ```
 
+Der Einrichtungscode steht nur im Log, solange Lucent noch kein Konto hat.
+Startet der Helfer nach der Einrichtung neu, ersetzt er ihn durch einen neuen.
+
 Compose startet nur den Helfer. Lucent und die Tools legt er selbst an;
 sie gehören nicht zum Compose-Projekt, `docker compose down` hält also nur
 den Helfer an, der Stack läuft weiter. Den Helfer selbst aktualisiert

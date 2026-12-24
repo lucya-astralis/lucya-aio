@@ -31,6 +31,21 @@ def load(data_dir: Path) -> dict:
     return values
 
 
+def setup_is(data_dir: Path, values: dict, over: bool) -> dict:
+    """Remember whether Lucent's setup is over. Once it is, the code in the
+    old logs is replaced: a Lucent that starts afresh gets a new one."""
+    if bool(values.get("setup_over")) == over:
+        return values
+    values = {**values, "setup_over": over, **({"setup_code": _code()} if over else {})}
+    path = data_dir / "aio.json"
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(values, f)
+    os.replace(tmp, path)
+    return values
+
+
 # ---- passwords the helper sets in a tool (Aperture's operator password) ----
 def _passwords():
     from .config import settings

@@ -45,10 +45,10 @@ def main() -> int:
     log.info("")
     log.info("  Lucent läuft auf Port %s dieses Rechners.", settings.lucent_port)
     log.info("  Öffne http://<dieser-rechner>:%s/setup", settings.lucent_port)
-    log.info("  Einrichtungscode: %s", values["setup_code"])
     log.info("  Sicherungen: %s", settings.backups if stack.backups.available()
              else "keine (für Sicherungen -v lucya-backups:/backups beim docker run)")
-    log.info("")
+    # the code follows once Lucent says whether it still needs one
+    threading.Thread(target=stack.greet, args=(values,), daemon=True, name="greet").start()
 
     def clock():
         while True:

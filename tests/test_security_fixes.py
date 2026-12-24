@@ -108,3 +108,70 @@ def test_uvicorn_reads_the_list_so(fake):
     from uvicorn.middleware.proxy_headers import _TrustedHosts
     t = _TrustedHosts("127.0.0.1,172.18.0.1,10.0.0.0/24")
     assert "172.18.0.1" in t and "10.0.0.7" in t and "172.18.0.5" not in t
+
+
+# ---- the setup code is in the log only while it is needed (N10) ------------------------
+def said(caplog):
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    caplog.clear()
+    return text
+
+
+def test_the_code_is_said_until_lucent_is_set_up(fake, stack, tmp_path, caplog):
+    from aio import secrets
+    caplog.set_level("INFO", "aio")
+    values = secrets.load(tmp_path)
+    old = values["setup_code"]
+    stack.boot(values["token"], old)
+    answers = iter([None, None, True])                             # Lucent needs a moment
+    values = stack.greet(values, probe=lambda: next(answers))
+    assert old in said(caplog) and values["setup_code"] == old
+
+    values = stack.greet(values, probe=lambda: False)              # set up since
+    assert old not in said(caplog)
+    assert values["setup_code"] != old and secrets.load(tmp_path) == values
+    again = stack.greet(values, probe=lambda: False)
+    assert again == values                                         # not a new one at every start
+    stack.greet(values, probe=lambda: None, tries=2)               # no answer: known to be over
+    text = said(caplog)
+    assert old not in text and values["setup_code"] not in text
+
+
+def test_a_lucent_that_starts_afresh_gets_and_says_the_new_code(fake, stack, tmp_path, caplog):
+    from aio import secrets
+    caplog.set_level("INFO", "aio")
+    values = secrets.load(tmp_path)
+    old = values["setup_code"]
+    stack.boot(values["token"], old)
+    values = stack.greet(values, probe=lambda: False)
+    said(caplog)
+    stack.greet(values, probe=lambda: True)                        # its data put back to before the setup
+    assert old in said(caplog)                                     # the code this container knows
+    fake.containers.clear()
+    values = secrets.load(tmp_path)
+    stack.boot(values["token"], values["setup_code"])
+    stack.greet(values, probe=lambda: True)
+    text = said(caplog)
+    assert values["setup_code"] in text and old not in text
+
+
+def test_without_an_answer_a_first_start_still_says_the_code(fake, stack, tmp_path, caplog):
+    from aio import secrets
+    caplog.set_level("INFO", "aio")
+    values = secrets.load(tmp_path)
+    stack.boot(values["token"], values["setup_code"])
+    assert stack.greet(values, probe=lambda: None, tries=2) == values
+    assert values["setup_code"] in said(caplog)
+
+
+@pytest.mark.parametrize("status, waiting", [(200, True), (303, False), (500, None), (None, None)])
+def test_what_lucents_answer_means(monkeypatch, status, waiting):
+    import httpx
+    from aio import stack as mod
+
+    def get(url, **kw):
+        if status is None:
+            raise httpx.ConnectError("no")
+        return httpx.Response(status, headers={"location": "/"} if status == 303 else {})
+    monkeypatch.setattr(mod.httpx, "get", get)
+    assert mod._setup_page() is waiting
