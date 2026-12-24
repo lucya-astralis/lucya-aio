@@ -487,7 +487,7 @@ class Stack:
 
     def _backup(self, why: str) -> None:
         try:
-            self.backups.run(self.containers(), why)
+            self.backups.run(self.containers(), why, full=True)
         except Exception as e:
             log.warning("Sicherung: %s", e)
             self.backups.last_error = str(e)

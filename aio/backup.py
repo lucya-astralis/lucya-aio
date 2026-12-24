@@ -139,8 +139,9 @@ class Backups:
         return out
 
     # ---- making one ------------------------------------------------------------------
-    def run(self, containers: dict[str, str], why: str) -> dict:
-        """Back up {kind: container id}. One run at a time."""
+    def run(self, containers: dict[str, str], why: str, *, full: bool = False) -> dict:
+        """Back up {kind: container id}. One run at a time. full: every
+        container that runs, not only the one about to be changed."""
         if not self.available():
             raise RuntimeError("Keine Ablage für Sicherungen: /backups ist nicht eingehängt.")
         if not self._lock.acquire(blocking=False):
@@ -154,7 +155,7 @@ class Backups:
             folder = self.root / stamp
             folder.mkdir(parents=True)
             meta = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "why": why,
-                    "done": [], "failed": {}}
+                    "full": full, "done": [], "failed": {}}
             for kind, cid in containers.items():
                 self.running = kind
                 target = folder / f"{kind}.tar.gz"
@@ -179,21 +180,29 @@ class Backups:
     def prune(self) -> None:
         """Keep the newest runs, and touch nothing else: the folder may be one
         the host uses for other things too. Runs that failed are counted on
-        their own, so that they never push out a good one."""
+        their own, and so are those of one tool before an update: neither
+        ever pushes out a good backup of everything."""
         keep = max(1, int(self.schedule().get("keep", 14)))
-        good, failed = [], []
+        full, partial, failed = [], [], []
         for p in sorted(self.root.iterdir(), reverse=True):
             if re.fullmatch(RUN_NAME, p.name) and p.is_dir() and not p.is_symlink():
-                (good if self._ok(p) else failed).append(p)
-        for old in good[keep:] + failed[keep:]:
+                meta = self._meta(p)
+                (failed if meta.get("ok") is not True else full if self._full(meta) else partial).append(p)
+        for old in full[keep:] + partial[keep:] + failed[keep:]:
             shutil.rmtree(old, ignore_errors=True)
 
     @staticmethod
-    def _ok(run: Path) -> bool:
+    def _meta(run: Path) -> dict:
         try:
-            return json.loads((run / "backup.json").read_text()).get("ok") is True
-        except (OSError, ValueError, AttributeError):
-            return False            # broken off before it was written
+            meta = json.loads((run / "backup.json").read_text())
+        except (OSError, ValueError):
+            return {}               # broken off before it was written
+        return meta if isinstance(meta, dict) else {}
+
+    @staticmethod
+    def _full(meta: dict) -> bool:
+        # runs from before "full" was written: their reason tells
+        return bool(meta.get("full", not str(meta.get("why", "")).startswith("vor dem ")))
 
     # ---- restoring ----------------------------------------------------------------------
     def archive(self, run: str, kind: str) -> Path | None:

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright © 2026 lucya.systems — https://lucya.systems
 """What the audit found (AUDIT N10, N12, N20), so that it stays fixed."""
+import json
 import os
 import subprocess
 import sys
@@ -175,3 +176,30 @@ def test_what_lucents_answer_means(monkeypatch, status, waiting):
         return httpx.Response(status, headers={"location": "/"} if status == 303 else {})
     monkeypatch.setattr(mod.httpx, "get", get)
     assert mod._setup_page() is waiting
+
+
+# ---- what a backup of one tool may push out ---------------------------------------------------
+
+def test_backups_before_updates_never_push_out_one_of_everything(stack, tmp_path):
+    root = tmp_path / "backups"
+    stack.backups.set_schedule(False, "03:30", 2)
+
+    def run(name, **meta):
+        (root / name).mkdir()
+        (root / name / "backup.json").write_text(json.dumps({"ok": True, **meta}))
+    run("2026-01-01_030000", why="täglich")                                   # before "full" was written
+    run("2026-01-02_030000", why="von Hand", full=True)
+    for i in range(5):
+        run(f"2026-01-03_03000{i}", why="vor dem Update von arca", **({"full": False} if i % 2 else {}))
+    stack.backups.prune()
+    assert sorted(p.name for p in root.iterdir()) == [
+        "2026-01-01_030000", "2026-01-02_030000", "2026-01-03_030003", "2026-01-03_030004"]
+
+
+def test_a_backup_says_whether_it_holds_everything(fake, stack, api, tmp_path):
+    api.put("/tools/arca", json={"port": 8070, "ui_url": "http://nas:8070"})
+    api.post("/backup")
+    fake.images["arca:aio"] = "sha256:" + "f" * 64
+    api.post("/tools/arca/update")
+    metas = [json.loads(p.read_text()) for p in sorted((tmp_path / "backups").glob("*/backup.json"))]
+    assert sorted((m["why"], m["full"]) for m in metas) == [("von Hand", True), ("vor dem Update von arca", False)]
