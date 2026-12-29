@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-29T06:49:24+00:00",
+ "updated": "2026-12-29T07:18:27+00:00",
  "tools": [
   {
    "kind": "aperture",
@@ -37,6 +37,18 @@
    "category": "Organisation",
    "publisher": "lucya.systems",
    "icon": "<svg viewBox=\"0 0 168 168\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"168\" height=\"168\" fill=\"#000\" /><path fill=\"#fff\" d=\"M63.78 40 139.78 40 129.27 66 53.27 66ZM51.25 71 105.97 71 95.47 97 40.75 97ZM38.73 102 72.17 102 61.66 128 28.22 128Z\" /></svg>\n"
+  },
+  {
+   "kind": "folia",
+   "name": "Folia",
+   "port": 8089,
+   "data": "/data",
+   "suggested": true,
+   "summary": "Rechnungen, Garantien und Handbücher, passend zum Gerät.",
+   "description": "Folia legt Dokumente ab, liest auch Scans und findet sie über ihren Text wieder. Jedes Dokument kann zu Geräten aus arca und zu Einträgen aus strata gehören und steht dann auch dort.\n\nVor dem Ende einer Garantie meldet sich Folia in Lucent.",
+   "category": "Organisation",
+   "publisher": "lucya.systems",
+   "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-34 -40 168 168\"><rect x=\"-34\" y=\"-40\" width=\"168\" height=\"168\" fill=\"#000\"/><path fill=\"#fff\" d=\"M25.76 28 71.76 28 47.52 88 1.52 88ZM39.12 14 85.12 14 60.88 74 55.93 74 76.53 23 35.48 23ZM52.48 0 98.48 0 74.24 60 69.29 60 89.89 9 48.84 9Z\"/></svg>\n"
   },
   {
    "kind": "lucyash",
