@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-11-18T12:17:01+00:00",
+ "updated": "2026-12-29T06:49:24+00:00",
  "tools": [
   {
    "kind": "aperture",
@@ -39,6 +39,18 @@
    "icon": "<svg viewBox=\"0 0 168 168\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"168\" height=\"168\" fill=\"#000\" /><path fill=\"#fff\" d=\"M63.78 40 139.78 40 129.27 66 53.27 66ZM51.25 71 105.97 71 95.47 97 40.75 97ZM38.73 102 72.17 102 61.66 128 28.22 128Z\" /></svg>\n"
   },
   {
+   "kind": "lucyash",
+   "name": "lucyash",
+   "port": 8088,
+   "data": "/data",
+   "suggested": false,
+   "summary": "Musik, Spiele, Buttons, Reisen und Texte von lucya.sh.",
+   "description": "Tauscht aus, was auf lucya.sh wechselt: Titel, Alben und Künstler (ein Spotify-Link genügt), Spiele, Serien und Filme, die 88 × 31 Buttons, bereiste Orte mit Flaggen und Flughäfen, die Texte über mich und das Profilbild.\n\nAlles wird in Lucent gepflegt und sofort in den Ordner der Website geschrieben, per SMB oder in einen Ordner. Frühere Stände lassen sich wiederherstellen.",
+   "category": "Website",
+   "publisher": "lucya.systems",
+   "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-218 -428 1400 1400\"><rect x=\"-218\" y=\"-428\" width=\"1400\" height=\"1400\" fill=\"#000\"/><path fill=\"#fff\" d=\"M112,148L260,217L409.69,379.66L467.26,264.53L400,222.08L400,204.02L0,0L112,148Z M964,0L564,204.02L564,222.08L496.74,264.53L554.31,379.66L704,217L852,148L964,0Z M172.93,266.68L315.8,308.65L247.36,234.28L59.81,146.84L172.93,266.68Z M904.19,146.84L716.64,234.28L648.2,308.65L791.07,266.68L904.19,146.84Z M289.78,367.82L400.19,400.35L343.4,338.64L191.3,293.96L289.78,367.82Z M772.7,293.96L620.6,338.64L563.81,400.35L674.22,367.82L772.7,293.96Z M518,67L415,100L403,120L454,122L421,210.5L482,249L543,210.5L538,85L518,67Z M482,282L544.5,407L482,543L419.5,407L482,282Z\"/></svg>\n"
+  },
+  {
    "kind": "rawuggerl",
    "name": "rawuggerl",
    "port": 8087,
@@ -56,9 +68,9 @@
    "port": 8086,
    "data": "/data",
    "suggested": true,
-   "summary": "Aufbau des Netzes: Geräte, VMs, Dienste und ihre Verbindungen.",
-   "description": "strata hält fest, was worauf läuft und was womit verbunden ist: Geräte, virtuelle Maschinen, Container, Dienste, Netze und Kabel.\n\nLucent zeichnet daraus den Netzplan und verbindet Knoten mit Geräten aus arca.",
-   "category": "Netz",
+   "summary": "Das Homelab: Racks, Netze, was worauf läuft, und wie es den Servern geht.",
+   "description": "strata hält fest, was worauf läuft und was womit verbunden ist: Geräte, virtuelle Maschinen, Container, Dienste, Netze, Kabel und Racks.\n\nEs überwacht jeden Server, mit Akari OS oder mit einem kleinen Agenten, und schlägt Alarm, wenn einer ausfällt, eine Platte voll läuft oder ein Container abstürzt.\n\nLucent zeichnet daraus den Netzplan und die Racks und verbindet beides mit den Geräten aus arca.",
+   "category": "Homelab",
    "publisher": "lucya.systems",
    "icon": "<svg viewBox=\"0 0 121.70 121.70\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"121.70\" height=\"121.70\" rx=\"21.91\" fill=\"#000\" /><path fill=\"#fff\" d=\"M14,102.85L98,102.85L107.7,78.85L23.7,78.85ZM24,72.85L88,72.85L97.7,48.85L33.7,48.85ZM34,42.85L78,42.85L87.7,18.85L43.7,18.85Z\" /></svg>\n"
   }

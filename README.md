@@ -76,7 +76,7 @@ Anlegen als `LUCENT_AIO_TOKEN` mitgibt.
 
 ## Der Katalog: neue Tools ohne neuen Helfer
 
-Die Tools kommen aus dem App-Store [lucya-store](../lucya-store) unter
+Die Tools kommen aus dem App-Store [lucya-store](https://github.com/lucya-astralis/lucya-store) unter
 `store.lucya.systems`. Lucent zeigt sie unter **Verwaltung → Store** und
 installiert sie mit einem Klick, über diesen Helfer.
 
@@ -97,7 +97,7 @@ vorausgewählt.
 Der Katalog kommt aus drei Quellen; spätere gewinnen je Art:
 
 1. [`aio/catalogue.json`](aio/catalogue.json), mit dem Helfer ausgeliefert
-   (arca, Fila, strata, rawuggerl);
+   (alle Tools aus dem Store, Stand der Auslieferung);
 2. der Katalog des Stores unter `LUCYA_CATALOGUE_URL` (Vorgabe
    `https://store.lucya.systems/v1/catalogue.json`, nur `https://`). Der Helfer
    holt ihn beim Start und bei jeder Update-Prüfung und hebt ihn in
